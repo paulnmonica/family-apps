@@ -280,7 +280,7 @@
     // 시트에서 더 최신 기록을 받아 옴. 바뀐 항목 목록을 돌려주고 'familysync' 이벤트를 보냄
     async pull(keys) {
       if (!S.enabled()) return [];
-      const changed = [];
+      const changed = [], before = {}; // before: 시트 기록으로 바뀌기 전 이 기기의 기록 (사라진 기록을 건져 내려고)
       try {
         const j = await S.call('get', { keys: keys || S.myKeys() });
         const m = readMeta();
@@ -289,6 +289,7 @@
           const loc = m[it.key];
           if (loc && loc.dirty) return; // 이 기기에 아직 못 보낸 기록이 있으면 덮어쓰지 않음
           if (!loc || it.t > (loc.t || 0)) {
+            before[it.key] = safeGet(it.key);
             quietSet(it.key, it.value);
             m[it.key] = { t: it.t, dirty: false };
             changed.push(it.key);
@@ -301,7 +302,7 @@
         S.lastError = e.message || '연결 안 됨';
       }
       S.render();
-      if (changed.length) window.dispatchEvent(new CustomEvent('familysync', { detail: { keys: changed } }));
+      if (changed.length) window.dispatchEvent(new CustomEvent('familysync', { detail: { keys: changed, before } }));
       return changed;
     },
 

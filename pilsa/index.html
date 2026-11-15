@@ -136,6 +136,14 @@
       <div id="customList" style="margin-top:10px"></div>
     </details>
   </div>
+
+  <div class="card">
+    <details id="trashBox">
+      <summary id="trashSum">🗑️ 지운 기록</summary>
+      <p class="muted" style="margin-bottom:0">지우거나 다시 쓴 기록, 다른 기기의 기록에 덮여 사라진 기록이 여기에 남아요. <b>되살리기</b>를 누르면 그날 달력으로 돌아가요.</p>
+      <div id="trashList" style="margin-top:10px"></div>
+    </details>
+  </div>
   </div>
 </div>
 
@@ -167,11 +175,50 @@ function load() {
     const mine = F.getData(F.wordsKey(kid.id), []);
     F.setData(F.wordsKey(kid.id), [...mine, ...data.custom.map(c => ({ ...c, at: Date.now() }))]);
   }
-  if (data.custom) { delete data.custom; save(); }
+  // 화면을 열기만 했을 때는 저장하지 않아요. (이 기기의 오래된 기록으로 시트의 새 기록을 덮어쓸 수 있어서)
+  delete data.custom;
   loadWords();
   document.documentElement.style.setProperty('--kc', kid.color);
 }
 function save() { F.setData('pilsa.' + kid.id, data); }
+
+// ---------- 🗑️ 지운 기록 ----------
+// 지운 필사는 버리지 않고 trash에 { date: 그날, rec: 기록, gone: 지운 때, why: 이유 }로 남겨요.
+// 기록마다 처음 쓴 때(at)가 달라서, at으로 같은 기록인지 알아봐요.
+const TRASH_MAX = 300;
+function toTrash(d, ds, rec, why) {
+  const { extra, parent, ...r } = rec; // 더 쓴 기록은 따로, 확인 도장은 그날에 붙는 것
+  d.trash = [{ date: ds, rec: r, gone: Date.now(), why }, ...(d.trash || [])].slice(0, TRASH_MAX);
+}
+// 시트에서 받아 온 기록에 이 기기에서 쓴 필사가 빠져 있으면 지운 기록으로 건져 둠
+function rescue(key, oldJson) {
+  let old, cur;
+  try { old = JSON.parse(oldJson); cur = JSON.parse(localStorage.getItem(key)); } catch (e) { return; }
+  if (!old || !old.days || !cur) return;
+  const known = new Set();
+  Object.values(cur.days || {}).forEach(r => entries(r).forEach(e => known.add(e.at)));
+  (cur.trash || []).forEach(x => known.add(x.rec.at));
+  let n = 0;
+  Object.entries(old.days).forEach(([ds, r]) => entries(r).forEach(e => {
+    if (e.at && !known.has(e.at)) { toTrash(cur, ds, e, '다른 기기 기록에 덮임'); n++; }
+  }));
+  if (n && F.sync.canWrite(key)) { F.setData(key, cur); F.toast(`🗑️ 사라질 뻔한 필사 ${n}개를 지운 기록에 남겨 두었어요`); }
+}
+
+// 구글 시트에서 그 사람의 최신 기록을 받아 오기 전에는 아무것도 저장하지 않아요.
+// 다른 기기에서 쓴 기록을 이 기기의 오래된 기록으로 덮어쓰지 않게 하려고요.
+const ready = {};
+function pullMine(extra) {
+  const id = kid.id;
+  // 인터넷이 안 되어 못 받아 와도 쓸 수는 있게 (한 번 시도한 뒤에는 열어 줌)
+  return F.sync.pull([...(extra || []), 'pilsa.' + id, ...F.sync.sharedKeys()]).then(() => { ready[id] = true; });
+}
+function waitForSync() {
+  if (!F.sync.enabled() || ready[kid.id]) return false;
+  F.toast('☁️ 최신 기록을 불러오는 중이에요. 잠시 뒤에 다시 눌러 주세요');
+  if (!pullMine.busy) { pullMine.busy = true; pullMine().finally(() => { pullMine.busy = false; }); }
+  return true;
+}
 
 // 가족 모두가 제안한 문장 (사람마다 따로 저장되어 있는 것을 모아서)
 function loadWords() {
@@ -242,7 +289,26 @@ function streak() {
   return n;
 }
 
-function renderAll() { renderStats(); renderCal(); renderDay(); renderCustom(); }
+function renderAll() { renderStats(); renderCal(); renderDay(); renderCustom(); renderTrash(); }
+
+function renderTrash() {
+  const list = data.trash || [];
+  $('#trashSum').textContent = `🗑️ 지운 기록${list.length ? ` (${list.length})` : ''}`;
+  const when = ms => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+  $('#trashList').innerHTML = list.length ? list.map((x, i) => {
+    const e = x.rec, s = e.sentence || {};
+    return `<div class="more-item">
+      <div class="st">${esc(e.sticker || '⭐')}</div>
+      <div class="grow">
+        <div class="t"><b>${esc(dateTitle(x.date))}</b> · ${e.mode === 'book' && e.book ? `📖 ${esc(e.book.title)}` : esc(s.t || '')}</div>
+        <div class="sub">${e.mode === 'book' && e.book ? esc(bookWhere(e.book)) : '— ' + esc(s.s || '')}</div>
+        ${e.note ? `<div class="sub">💬 ${esc(e.note)}</div>` : ''}
+        <div class="sub">🗑️ ${esc(when(x.gone))} · ${esc(x.why)}</div>
+      </div>
+      <button class="btn small" data-restore="${i}">되살리기</button>
+    </div>`;
+  }).join('') : '<div class="muted" style="font-size:14px">지운 기록이 없어요.</div>';
+}
 
 function renderStats() {
   const ym = `${viewY}-${String(viewM + 1).padStart(2, '0')}`;
@@ -510,6 +576,7 @@ $('#nextM').onclick = () => { viewM++; if (viewM > 11) { viewM = 0; viewY++; } r
 
 $('#day').addEventListener('click', e => {
   const t = e.target;
+  if (t.closest('button') && waitForSync()) return;
   const m = t.closest('[data-m]');
   if (m) { mode = m.dataset.m; data.lastMode = mode; save(); renderDay(); return; }
   const sb = t.closest('[data-src]');
@@ -545,9 +612,10 @@ $('#day').addEventListener('click', e => {
   }
   const xd = t.closest('[data-xdel]');
   if (xd) {
-    if (!confirm('이 필사 기록을 지울까요?')) return;
-    const r = data.days[selDate];
-    r.extra = (r.extra || []).filter((_, i) => i !== Number(xd.dataset.xdel));
+    if (!confirm('이 필사 기록을 지울까요?\n(지운 기록은 맨 아래 🗑️ 지운 기록에 남아요)')) return;
+    const r = data.days[selDate], i = Number(xd.dataset.xdel);
+    if (r.extra && r.extra[i]) toTrash(data, selDate, r.extra[i], '지우기');
+    r.extra = (r.extra || []).filter((_, j) => j !== i);
     save(); renderAll(); return;
   }
   if (t.closest('.finish')) {
@@ -596,8 +664,9 @@ $('#day').addEventListener('click', e => {
     renderCal(); renderDay(); return;
   }
   if (t.closest('#redoBtn')) {
-    if (!confirm('이 날의 필사 기록을 지우고 다시 쓸까요?')) return;
+    if (!confirm('이 날의 필사 기록을 지우고 다시 쓸까요?\n(지운 기록은 맨 아래 🗑️ 지운 기록에 남아요)')) return;
     const r = data.days[selDate];
+    toTrash(data, selDate, r, '다시 쓰기');
     if (r.mode === 'book') {
       // 책 내용은 입력 칸에 다시 채워 두고, 이 날의 견본 문장은 원래대로
       bookDraft = { ...r.book, text: (r.sentence && r.sentence.t) || '' };
@@ -618,6 +687,7 @@ $('#day').addEventListener('input', e => { if (e.target.id === 'typed') updateTy
 
 $('#customForm').onsubmit = e => {
   e.preventDefault();
+  if (waitForSync()) return;
   const t = $('#cText').value.trim().replace(/\s+/g, ' ');
   if (!t) return F.toast('문장을 적어 주세요');
   const key = F.wordsKey(kid.id);
@@ -651,7 +721,7 @@ window.addEventListener('resize', () => {
 function resetView() {
   const n = new Date(); viewY = n.getFullYear(); viewM = n.getMonth(); selDate = today(); pending = null; bookDraft = null; addMode = false; editIdx = null;
 }
-function onKid() { load(); resetView(); renderAll(); F.sync.pull(['pilsa.' + kid.id, ...F.sync.sharedKeys()]); }
+function onKid() { load(); resetView(); renderAll(); pullMine(); }
 load(); resetView();
 F.renderPicker($('#kids'), onKid);
 renderAll();
@@ -667,15 +737,33 @@ $('#setBtn').onclick = () => {
 };
 
 // 구글 시트에 더 최신 기록이 있으면 받아서 다시 그림 (쓰는 중인 화면은 건드리지 않음)
+// 지운 기록 되살리기: 그날 기록이 없으면 그날 첫 기록으로, 있으면 '더 쓴 필사'로
+$('#trashList').onclick = e => {
+  const b = e.target.closest('[data-restore]'); if (!b || waitForSync()) return;
+  const x = (data.trash || [])[Number(b.dataset.restore)]; if (!x) return;
+  if (!confirm(`${dateTitle(x.date)} 기록을 되살릴까요?`)) return;
+  const day = data.days[x.date];
+  if (isDone(x.date)) day.extra = [...(day.extra || []), x.rec];
+  else data.days[x.date] = { ...x.rec, done: true, parent: false, extra: day && day.extra };
+  data.trash = data.trash.filter(y => y !== x);
+  save();
+  const [y, m] = x.date.split('-').map(Number);
+  viewY = y; viewM = m - 1; selDate = x.date; pending = null; addMode = false; editIdx = null;
+  F.toast('♻️ 되살렸어요!'); renderAll();
+  $('#day').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
 window.addEventListener('familysync', e => {
+  // 시트 기록으로 바뀌면서 이 기기에서 쓴 필사가 빠졌으면 지운 기록에 건져 둠
+  Object.entries(e.detail.before || {}).forEach(([k, v]) => { if (/^pilsa\.[pk]\d$/.test(k) && v) rescue(k, v); });
   if (!e.detail.keys.some(k => k === 'family.kids' || k === 'pilsa.' + kid.id || k.startsWith('pilsa.words-'))) return;
   load(); F.renderPicker($('#kids'), onKid);
-  renderStats(); renderCal(); renderCustom();
+  renderStats(); renderCal(); renderCustom(); renderTrash();
   const ae = document.activeElement;
   const busy = pending || addMode || editIdx !== null || (tr && tr.ink > 0 && $('#trace')) || (ae && (ae.id === 'typed' || ae.closest('.book-form')));
   if (!busy) renderDay();
 });
-F.sync.pull(['family.kids', 'pilsa.' + kid.id, ...F.sync.sharedKeys()]);
+pullMine(['family.kids']);
 </script>
 </body>
 </html>

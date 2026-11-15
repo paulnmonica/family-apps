@@ -132,6 +132,7 @@ function buildViews() {
   const money = [['아이', '날짜', '구분', '분류', '금액', '메모']];
   const pilsa = [['이름', '날짜', '방법', '스티커', '문장', '출처', '느낀 점', '부모 확인']];
   const words = [['제안한 사람', '제안한 날', '문장', '출처']];
+  const trash = [['이름', '필사한 날', '지운 때', '이유', '방법', '문장', '출처', '느낀 점']];
 
   kids.forEach(k => {
     (items['pilsa.words-' + k.id] || []).forEach(w => {
@@ -160,6 +161,12 @@ function buildViews() {
         pilsa.push([k.name, d, MODE[r.mode] || '', r.sticker || '', s.t || '', s.s || '', r.note || '', i === 0 && days[d].parent ? '👍' : '']);
       });
     });
+    // 지우거나 덮여서 사라진 필사 (앱의 🗑️ 지운 기록)
+    ((items['pilsa.' + k.id] || {}).trash || []).forEach(x => {
+      const r = x.rec || {}, s = r.sentence || {};
+      trash.push([k.name, x.date || '', x.gone ? Utilities.formatDate(new Date(x.gone), TZ, 'yyyy-MM-dd HH:mm') : '',
+        x.why || '', MODE[r.mode] || '', s.t || '', s.s || '', r.note || '']);
+    });
     let cur = done(today) ? today : prevDay(today), streak = 0;
     while (done(cur)) { streak++; cur = prevDay(cur); }
 
@@ -171,6 +178,7 @@ function buildViews() {
   writeView('용돈', money, 1);
   writeView('필사', pilsa, 2);
   writeView('가족 문장', words, 3);
+  writeView('지운 기록', trash, 4);
 }
 
 function prevDay(s) {
