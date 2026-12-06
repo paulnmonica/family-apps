@@ -1,7 +1,10 @@
 // 우리 아이들 앱 공통 기능: 아이 프로필, 저장, 백업, 알림, 설정 화면
-// 용돈기입장과 필사 달력은 따로 설치되는 앱이에요. 각 앱은 <html data-app="allowance|pilsa">로 자기를 알려 줘요.
+// 연자매 가족 앱 하나 안에 세 화면(용돈기입장·필사노트·독서나무)이 있어요. (pilsa/index.html이 아래 메뉴로 오감)
+// 각 화면은 <html data-app="allowance|pilsa|reading">로 자기를 알려 줘요.
 (function () {
   const APP = document.documentElement.dataset.app;
+  // 화면 하나만 따로 열렸으면 메뉴가 있는 가족 앱으로 보냄
+  if (window.top === window && APP) { location.replace('index.html#' + APP); return; }
 
   // 휴대폰 앱처럼 설치·오프라인 사용 (https 또는 localhost에서만 동작)
   const ROOT = new URL('../', document.currentScript.src);
@@ -21,7 +24,7 @@
   const PREFIXES = ['family.', APP + '.'];
 
   // 가족 모두의 정보는 family.kids 하나에 저장하고, 앱마다 쓰는 사람만 골라 보여 줘요.
-  // 필사 달력·독서나무는 온 가족이, 용돈기입장은 초등학생 두 명만 써요. (기존 기록이 맞게 이어지도록 id는 그대로)
+  // 필사노트·독서나무는 온 가족이, 용돈기입장은 초등학생 두 명만 써요. (기존 기록이 맞게 이어지도록 id는 그대로)
   // 아이콘은 각자의 띠
   const DEFAULT_KIDS = [
     { id: 'p1', name: '아빠', birthYear: 1980, emoji: '🐲', color: '#0ea5e9' },
@@ -34,7 +37,7 @@
   const OLD_EMOJI = { p1: '🐯', p2: '🦊', k1: '🦁', k2: '🐰', k3: '🐻' };
   const ORDER = DEFAULT_KIDS.map(k => k.id);
   const APP_MEMBERS = { allowance: ['k2', 'k3'], pilsa: ORDER, reading: ORDER };
-  // 필사 달력: 각자 제안한 가족 문장 (가족 모두가 읽고, 제안한 사람만 고칠 수 있음)
+  // 필사노트: 각자 제안한 가족 문장 (가족 모두가 읽고, 제안한 사람만 고칠 수 있음)
   const wordsKey = id => 'pilsa.words-' + id;
 
   function safeGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
@@ -43,7 +46,7 @@
     catch (e) { alert('저장하지 못했어요. 저장 공간이 부족하거나 브라우저가 저장을 막고 있어요.'); return false; }
   }
   const pad = n => String(n).padStart(2, '0');
-  const APP_NAME = { allowance: '용돈기입장', pilsa: '필사달력', reading: '독서나무' };
+  const APP_NAME = { allowance: '용돈기입장', pilsa: '필사노트', reading: '독서나무' };
 
   const F = window.Family = {
     // 가족 전체 (저장된 정보 + 아직 저장 안 된 기본 식구)
@@ -359,7 +362,7 @@
   // 두 앱이 똑같이 씀. 아이 기기나 연결이 바뀌면 onChange()로 앱 화면을 다시 그리게 해요.
   F.mountSettings = (el, onChange) => {
     const esc = F.esc;
-    const family = APP !== 'allowance'; // 필사 달력·독서나무는 온 가족, 용돈기입장은 아이들
+    const family = APP !== 'allowance'; // 필사노트·독서나무는 온 가족, 용돈기입장은 아이들
     el.innerHTML = `
       <div class="card">
         <h2>📱 이 기기 설정 (구글 시트 연결)</h2>
@@ -499,8 +502,12 @@
   // PC(마우스, 넓은 화면)에서만 버튼이 생겨요. 같은 앱을 휴대폰 크기 틀 안에 띄워서 기록도 그대로 함께 써요.
   const VIEW_KEY = 'ui.mobileView'; // 이 PC에서만 기억 (구글 시트로 안 감)
   function setupViewToggle() {
-    // 휴대폰 틀 안의 화면: 진짜 휴대폰처럼 스크롤 막대가 자리를 차지하지 않게
-    if (window.top !== window) { document.documentElement.classList.add('in-phone'); return; }
+    // 가족 앱 안의 화면이라 버튼은 바깥(pilsa/index.html)에 있어요.
+    // PC의 휴대폰 틀 안이면 진짜 휴대폰처럼 스크롤 막대가 자리를 차지하지 않게
+    if (window.top !== window) {
+      try { if (window.top.document.body.classList.contains('phone-open')) document.documentElement.classList.add('in-phone'); } catch (e) {}
+      return;
+    }
     if (!matchMedia('(pointer: fine)').matches || window.innerWidth < 700) return; // 휴대폰·태블릿
     const btn = document.createElement('button');
     btn.className = 'view-toggle';

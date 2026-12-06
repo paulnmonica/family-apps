@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#ff8a3d">
-<link rel="icon" href="allowance/icons/icon-192.png">
-<title>우리 아이들 앱</title>
+<link rel="icon" href="pilsa/icons/icon-192.png">
+<title>연자매 가족 앱</title>
 <link rel="stylesheet" href="shared/common.css">
 <style>
   .hero { text-align: center; padding: 18px 0 8px; }
   .hero h1 { font-size: 30px; }
   .hero p { margin: 6px 0 0; color: var(--muted); }
-  .apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
+  .apps { display: grid; grid-template-columns: 1fr; max-width: 520px; gap: 14px; margin: 18px auto; }
   .app {
     display: flex; gap: 14px; align-items: center; text-decoration: none; color: var(--ink); border-radius: 22px; padding: 18px;
     box-shadow: var(--shadow); transition: transform .15s;
@@ -20,49 +20,38 @@
   .app img { width: 72px; height: 72px; border-radius: 18px; flex: none; }
   .app h2 { margin: 0 0 4px; font-size: 22px; }
   .app p { margin: 0; font-size: 14px; color: #6b5e57; }
-  .app.money { background: linear-gradient(135deg, #ffe4c7, #fff3e3); }
-  .app.pilsa { background: linear-gradient(135deg, #c9f5e2, #ecfdf5); }
-  .app.reading { background: linear-gradient(135deg, #cfeafe, #f0f9e8); }
+  .app.family { background: linear-gradient(135deg, #ffe4c7, #fff3e3); }
   ol { padding-left: 20px; margin: 0; }
   li { margin: 4px 0; }
-  @media (max-width: 560px) { .apps { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <div class="wrap">
   <div class="hero">
-    <h1>🌟 우리 아이들 앱</h1>
-    <p>세 앱은 따로따로 설치해요. 필요한 앱만 골라 주세요.</p>
+    <h1>🏡 연자매 가족 앱</h1>
+    <p>용돈기입장 · 필사노트 · 독서나무를 앱 하나에서 써요.</p>
   </div>
 
   <div class="apps">
-    <a class="app money" href="allowance/">
-      <img src="allowance/icons/icon-192.png" alt="">
-      <div><h2>용돈기입장</h2><p>받은 돈, 쓴 돈을 적고 갖고 싶은 것을 위해 저금해요</p></div>
-    </a>
-    <a class="app pilsa" href="pilsa/">
+    <a class="app family" href="pilsa/">
       <img src="pilsa/icons/icon-192.png" alt="">
-      <div><h2>필사 달력</h2><p>매일 좋은 문장을 따라 쓰고 달력에 스티커를 모아요</p></div>
-    </a>
-    <a class="app reading" href="reading/">
-      <img src="reading/icons/icon-192.png" alt="">
-      <div><h2>독서나무</h2><p>다 읽은 책마다 나무에 잎이 하나씩 자라요</p></div>
+      <div><h2>연자매 가족 앱</h2><p>💰 용돈기입장 · ✍️ 필사노트 · 🌳 독서나무<br>아래 메뉴를 눌러 오가요</p></div>
     </a>
   </div>
 
   <div class="card">
     <h2>📲 설치하는 방법 (부모님용)</h2>
     <ol>
-      <li>위에서 설치할 앱을 눌러 열어요.</li>
+      <li>위의 <b>연자매 가족 앱</b>을 눌러 열어요.</li>
       <li>안드로이드(크롬): 메뉴 ⋮ → <b>홈 화면에 추가</b> 또는 <b>앱 설치</b></li>
       <li>아이폰(사파리): 공유 버튼 → <b>홈 화면에 추가</b></li>
       <li>컴퓨터(크롬·엣지): 주소창 오른쪽의 <b>설치</b> 아이콘</li>
-      <li>앱을 처음 열면 <b>⚙️ 설정 → 이 기기 설정</b>에서 누가 쓰는 기기인지 골라요.</li>
+      <li>앱을 처음 열면 <b>⚙️ 설정 → 이 기기 설정</b>에서 누가 쓰는 기기인지 골라요. 한 번만 하면 세 메뉴 모두에 적용돼요.</li>
     </ol>
   </div>
 </div>
 <script>
-// 두 앱이 하나였던 시절의 서비스 워커 정리
+// 맨 처음 시절(사이트 맨 위에 앱이 있던 때)의 서비스 워커 정리
 if ('serviceWorker' in navigator) {
   navigator.serviceWorker.getRegistrations()
     .then(rs => rs.filter(r => r.scope === new URL('./', location.href).href).forEach(r => r.unregister()))
