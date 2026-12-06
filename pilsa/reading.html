@@ -42,6 +42,7 @@
   .finish-box { background: var(--accent-soft); border-radius: 14px; padding: 12px 14px; margin-top: 10px; }
   .finish-box label.f:first-child { margin-top: 0; }
   summary { cursor: pointer; font-family: 'Jua', sans-serif; font-size: 18px; }
+  .pilsa-mark { font-family: 'Gowun Dodum', sans-serif; font-size: 12px; color: #047857; background: #e8faf3; border-radius: 999px; padding: 1px 8px; white-space: nowrap; vertical-align: middle; }
 </style>
 </head>
 <body>
@@ -112,6 +113,7 @@ function load() {
   data = F.getData('reading.' + kid.id, null) || {};
   data.books = data.books || [];
   data.trash = data.trash || [];
+  pilsaNow = pilsaBooks();
   document.documentElement.style.setProperty('--kc', kid.color);
 }
 function save() { F.setData('reading.' + kid.id, data); }
@@ -120,8 +122,57 @@ function save() { F.setData('reading.' + kid.id, data); }
 const ready = {};
 function pullMine(extra) {
   const id = kid.id;
-  return F.sync.pull([...(extra || []), 'reading.' + id]).then(() => { ready[id] = true; });
+  return F.sync.pull([...(extra || []), 'reading.' + id, 'pilsa.' + id]).then(() => {
+    ready[id] = true;
+    if (kid.id === id && bringPilsa()) renderAll();
+  });
 }
+
+// ---------- ✍️ 필사노트에서 따라 쓴 책 ----------
+// 필사를 하려면 책을 읽어야 하니까, 필사노트의 '📖 내가 읽은 책' 기록은 독서나무에도 꼭 들어가요.
+// 반대로 독서나무에만 적은 책은 필사노트에 들어가지 않아요. (필사노트 기록은 읽기만 하고 고치지 않음)
+const titleKey = t => (t || '').replace(/\s+/g, '').toLowerCase(); // '마당을 나온 암탉' = '마당을나온암탉'
+function pilsaBooks() {
+  const days = (F.getData('pilsa.' + kid.id, null) || {}).days || {};
+  const m = new Map();
+  Object.keys(days).sort().forEach(d => {
+    const r = days[d];
+    if (!r || !r.done) return;
+    [r, ...(r.extra || [])].forEach(e => {
+      if (e.mode !== 'book' || !e.book || !e.book.title) return;
+      const k = titleKey(e.book.title);
+      const x = m.get(k) || { title: e.book.title.trim().replace(/\s+/g, ' '), first: d, count: 0, page: 0 };
+      x.count++;
+      x.page = Math.max(x.page, Number(e.book.toPage || e.book.page) || 0);
+      m.set(k, x);
+    });
+  });
+  return m;
+}
+// 필사한 책이 독서나무에 없으면 '읽는 중'으로 넣고, 읽는 중인 책은 필사한 쪽까지 읽은 것으로. 바뀐 게 있으면 true
+function bringPilsa() {
+  const key = 'reading.' + kid.id;
+  if (F.sync.enabled() && (!ready[kid.id] || !F.sync.canWrite(key))) return false; // 최신 기록을 받은 뒤에만
+  let added = 0, changed = false;
+  pilsaBooks().forEach((x, k) => {
+    const b = data.books.find(y => titleKey(y.title) === k);
+    if (!b) {
+      data.books.push({ id: F.uid(), at: Date.now(), parent: false, title: x.title, author: '', status: 'reading',
+        start: x.first, pages: 0, page: x.page, pilsa: true });
+      added++;
+    } else if (b.status !== 'done' && x.page > (b.page || 0) && (!b.pages || x.page <= b.pages)) {
+      b.page = x.page; changed = true;
+    }
+  });
+  if (!added && !changed) return false;
+  save();
+  if (added) F.toast(`✍️ 필사한 책 ${added}권이 독서나무에 들어왔어요`);
+  return true;
+}
+// 이 책을 필사노트에서 몇 번 따라 썼는지 (없으면 0)
+let pilsaNow = new Map();
+const pilsaCount = b => (pilsaNow.get(titleKey(b.title)) || {}).count || 0;
+const pilsaMark = b => pilsaCount(b) ? ` <span class="pilsa-mark">✍️ 필사 ${pilsaCount(b)}번</span>` : '';
 function waitForSync() {
   if (!F.sync.enabled() || ready[kid.id]) return false;
   F.toast('☁️ 최신 기록을 불러오는 중이에요. 잠시 뒤에 다시 눌러 주세요');
@@ -206,7 +257,7 @@ function renderReading() {
     const pct = b.pages ? Math.min(100, Math.round((b.page || 0) / b.pages * 100)) : 0;
     const fin = finishing && finishing.id === b.id;
     return `<div class="bk">
-      <div class="bk-title">📖 ${esc(b.title)}${editedMark(b)}</div>
+      <div class="bk-title">📖 ${esc(b.title)}${editedMark(b)}${pilsaMark(b)}</div>
       <div class="bk-sub">${b.author ? esc(b.author) + ' · ' : ''}${md(b.start)}부터 읽는 중${b.pages ? ` · ${b.page || 0} / ${b.pages}쪽 (${pct}%)` : b.page ? ` · ${b.page}쪽까지` : ''}</div>
       ${b.pages ? `<div class="bar"><i style="width:${pct}%"></i></div>` : ''}
       ${pageEdit === b.id ? `
@@ -226,7 +277,7 @@ function renderReading() {
           <button class="btn primary" data-act="finish" data-id="${esc(b.id)}">🍃 다 읽었어요!</button>
           <button class="btn small" data-act="page" data-id="${esc(b.id)}">📄 읽은 쪽 적기</button>
           <button class="btn small" data-act="edit" data-id="${esc(b.id)}">✏️ 고치기</button>
-          <button class="btn small" data-act="del" data-id="${esc(b.id)}">지우기</button>
+          ${pilsaCount(b) ? '' : `<button class="btn small" data-act="del" data-id="${esc(b.id)}">지우기</button>`}
         </div>`}
     </div>`;
   }).join('') : '<div class="muted" style="font-size:14px">지금 읽고 있는 책이 없어요. <b>➕ 새 책</b>을 눌러 적어 보세요.</div>';
@@ -239,14 +290,14 @@ function renderDone() {
     <div class="bk"><div class="bk-row">
       <div class="bk-leaf">${b.stars === 5 ? '🍎' : '🍃'}</div>
       <div class="grow">
-        <div class="bk-title">${esc(b.title)}${editedMark(b)}</div>
+        <div class="bk-title">${esc(b.title)}${editedMark(b)}${pilsaMark(b)}</div>
         <div class="bk-sub">${b.author ? esc(b.author) + ' · ' : ''}${md(b.end)} 다 읽음${b.start && b.end ? ` (${daysBetween(b.start, b.end)}일 동안)` : ''}${b.pages ? ` · ${b.pages}쪽` : ''}</div>
         ${b.stars ? `<div style="margin-top:2px">${starText(b.stars)}</div>` : ''}
         ${b.note ? `<div class="bk-note">💬 ${esc(b.note)}</div>` : ''}
         <div class="bk-btns">
           ${F.isParent(kid.id) ? '' : `<button class="btn small stamp ${b.parent ? 'on' : ''}" data-act="stamp" data-id="${esc(b.id)}">${b.parent ? '👍 부모님이 확인했어요' : '👍 부모님 확인'}</button>`}
           <button class="btn small" data-act="edit" data-id="${esc(b.id)}">✏️ 고치기</button>
-          <button class="btn small" data-act="del" data-id="${esc(b.id)}">지우기</button>
+          ${pilsaCount(b) ? '' : `<button class="btn small" data-act="del" data-id="${esc(b.id)}">지우기</button>`}
         </div>
       </div>
     </div></div>`).join('') : '<div class="muted" style="font-size:14px">아직 다 읽은 책이 없어요. 한 권을 다 읽으면 나무에 첫 잎이 나요 🌱</div>';
@@ -262,7 +313,8 @@ function renderForm() {
   card.innerHTML = `
     <h2>${f.id ? '✏️ 책 고치기' : '➕ 새 책 적기'}</h2>
     <label class="f" for="fTitle">책 이름</label>
-    <input id="fTitle" list="titleList" maxlength="40" placeholder="예) 마당을 나온 암탉" value="${esc(f.title)}">
+    <input id="fTitle" list="titleList" maxlength="40" placeholder="예) 마당을 나온 암탉" value="${esc(f.title)}"${f.lockTitle ? ' readonly' : ''}>
+    ${f.lockTitle ? '<div class="muted" style="font-size:13px;margin-top:4px">✍️ 필사노트에 따라 쓴 책이라 책 이름은 그대로예요</div>' : ''}
     <datalist id="titleList">${recentTitles().map(t => `<option value="${esc(t)}">`).join('')}</datalist>
     <label class="f" for="fAuthor">지은이 (안 써도 돼요)</label>
     <input id="fAuthor" maxlength="30" placeholder="예) 황선미" value="${esc(f.author)}">
@@ -296,7 +348,7 @@ function grabForm() {
 }
 function openForm(b) {
   form = b
-    ? { id: b.id, title: b.title, author: b.author || '', status: b.status, start: b.start || '', pages: b.pages || '', page: b.page || '', end: b.end || today(), stars: b.stars || 0, note: b.note || '' }
+    ? { id: b.id, lockTitle: pilsaCount(b) > 0, title: b.title, author: b.author || '', status: b.status, start: b.start || '', pages: b.pages || '', page: b.page || '', end: b.end || today(), stars: b.stars || 0, note: b.note || '' }
     : { title: '', author: '', status: 'reading', start: today(), pages: '', page: '', end: today(), stars: 0, note: '' };
   finishing = null; pageEdit = null;
   renderForm(); renderReading();
@@ -305,7 +357,8 @@ function openForm(b) {
 function saveForm() {
   grabForm();
   const f = form, num = x => parseInt(x, 10) || 0;
-  const title = (f.title || '').trim().replace(/\s+/g, ' ');
+  const old0 = f.id ? data.books.find(b => b.id === f.id) : null;
+  const title = f.lockTitle && old0 ? old0.title : (f.title || '').trim().replace(/\s+/g, ' ');
   if (!title) return F.toast('책 이름을 적어 주세요 📖');
   const pages = num(f.pages), page = num(f.page);
   if (f.status !== 'done' && pages && page > pages) return F.toast('읽은 쪽이 전체 쪽수보다 많아요');
@@ -362,7 +415,7 @@ function rescue(key, oldJson) {
   F.toast(`🗑️ 사라질 뻔한 책 ${lost.length}권을 지운 책에 남겨 두었어요`);
 }
 
-function renderAll() { renderTree(); renderForm(); renderReading(); renderDone(); renderTrash(); }
+function renderAll() { pilsaNow = pilsaBooks(); renderTree(); renderForm(); renderReading(); renderDone(); renderTrash(); }
 
 // ---------- 이벤트 ----------
 $('#newBtn').onclick = () => { if (!waitForSync()) openForm(null); };
@@ -428,6 +481,7 @@ $('#main').addEventListener('click', e => {
     renderDone(); return;
   }
   if (act === 'del' && b) {
+    if (pilsaCount(b)) return F.toast('✍️ 필사노트에 따라 쓴 책은 독서나무에서 지울 수 없어요');
     if (!confirm(`"${b.title}"을(를) 지울까요?\n(지운 책은 맨 아래 🗑️ 지운 책에 남아요)`)) return;
     toTrash(b, '지우기');
     data.books = data.books.filter(x => x !== b);
@@ -437,8 +491,8 @@ $('#main').addEventListener('click', e => {
 
 // ---------- 시작 ----------
 function resetView() { form = null; finishing = null; pageEdit = null; }
-function onKid() { load(); resetView(); renderAll(); pullMine(); }
-load(); resetView();
+function onKid() { load(); resetView(); bringPilsa(); renderAll(); pullMine(); }
+load(); resetView(); bringPilsa();
 F.renderPicker($('#kids'), onKid);
 renderAll();
 
@@ -454,10 +508,16 @@ $('#setBtn').onclick = () => {
 // 구글 시트에 더 최신 기록이 있으면 받아서 다시 그림 (입력 중인 화면은 건드리지 않음)
 window.addEventListener('familysync', e => {
   Object.entries(e.detail.before || {}).forEach(([k, v]) => { if (/^reading\.[pk]\d$/.test(k) && v) rescue(k, v); });
-  if (!e.detail.keys.some(k => k === 'family.kids' || k === 'reading.' + kid.id)) return;
-  load(); F.renderPicker($('#kids'), onKid);
+  if (!e.detail.keys.some(k => k === 'family.kids' || k === 'reading.' + kid.id || k === 'pilsa.' + kid.id)) return;
+  load(); bringPilsa(); F.renderPicker($('#kids'), onKid);
   if (form || finishing || pageEdit) { renderTree(); renderDone(); renderTrash(); }
   else renderAll();
+});
+// 필사노트 메뉴에서 필사를 하면 (같은 앱 안의 다른 화면) 바로 독서나무에도 들어오게
+window.addEventListener('storage', e => {
+  if (e.key !== 'pilsa.' + kid.id) return;
+  load(); bringPilsa();
+  if (form || finishing || pageEdit) { renderTree(); renderDone(); } else renderAll();
 });
 pullMine(['family.kids']);
 </script>
