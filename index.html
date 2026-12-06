@@ -11,7 +11,7 @@
   .hero { text-align: center; padding: 18px 0 8px; }
   .hero h1 { font-size: 30px; }
   .hero p { margin: 6px 0 0; color: var(--muted); }
-  .apps { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 18px 0; }
+  .apps { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin: 18px 0; }
   .app {
     display: flex; gap: 14px; align-items: center; text-decoration: none; color: var(--ink); border-radius: 22px; padding: 18px;
     box-shadow: var(--shadow); transition: transform .15s;
@@ -22,6 +22,7 @@
   .app p { margin: 0; font-size: 14px; color: #6b5e57; }
   .app.money { background: linear-gradient(135deg, #ffe4c7, #fff3e3); }
   .app.pilsa { background: linear-gradient(135deg, #c9f5e2, #ecfdf5); }
+  .app.reading { background: linear-gradient(135deg, #cfeafe, #f0f9e8); }
   ol { padding-left: 20px; margin: 0; }
   li { margin: 4px 0; }
   @media (max-width: 560px) { .apps { grid-template-columns: 1fr; } }
@@ -31,7 +32,7 @@
 <div class="wrap">
   <div class="hero">
     <h1>🌟 우리 아이들 앱</h1>
-    <p>두 앱은 따로따로 설치해요. 아이에게 필요한 앱만 골라 주세요.</p>
+    <p>세 앱은 따로따로 설치해요. 필요한 앱만 골라 주세요.</p>
   </div>
 
   <div class="apps">
@@ -42,6 +43,10 @@
     <a class="app pilsa" href="pilsa/">
       <img src="pilsa/icons/icon-192.png" alt="">
       <div><h2>필사 달력</h2><p>매일 좋은 문장을 따라 쓰고 달력에 스티커를 모아요</p></div>
+    </a>
+    <a class="app reading" href="reading/">
+      <img src="reading/icons/icon-192.png" alt="">
+      <div><h2>독서나무</h2><p>다 읽은 책마다 나무에 잎이 하나씩 자라요</p></div>
     </a>
   </div>
 

@@ -21,7 +21,7 @@
   const PREFIXES = ['family.', APP + '.'];
 
   // 가족 모두의 정보는 family.kids 하나에 저장하고, 앱마다 쓰는 사람만 골라 보여 줘요.
-  // 필사 달력은 온 가족이, 용돈기입장은 초등학생 두 명만 써요. (기존 기록이 맞게 이어지도록 id는 그대로)
+  // 필사 달력·독서나무는 온 가족이, 용돈기입장은 초등학생 두 명만 써요. (기존 기록이 맞게 이어지도록 id는 그대로)
   // 아이콘은 각자의 띠
   const DEFAULT_KIDS = [
     { id: 'p1', name: '아빠', birthYear: 1980, emoji: '🐲', color: '#0ea5e9' },
@@ -33,7 +33,7 @@
   // 예전 기본 아이콘을 그대로 쓰던 사람은 띠 아이콘으로 바꿔 줌 (직접 고른 아이콘은 그대로)
   const OLD_EMOJI = { p1: '🐯', p2: '🦊', k1: '🦁', k2: '🐰', k3: '🐻' };
   const ORDER = DEFAULT_KIDS.map(k => k.id);
-  const APP_MEMBERS = { allowance: ['k2', 'k3'], pilsa: ORDER };
+  const APP_MEMBERS = { allowance: ['k2', 'k3'], pilsa: ORDER, reading: ORDER };
   // 필사 달력: 각자 제안한 가족 문장 (가족 모두가 읽고, 제안한 사람만 고칠 수 있음)
   const wordsKey = id => 'pilsa.words-' + id;
 
@@ -43,7 +43,7 @@
     catch (e) { alert('저장하지 못했어요. 저장 공간이 부족하거나 브라우저가 저장을 막고 있어요.'); return false; }
   }
   const pad = n => String(n).padStart(2, '0');
-  const APP_NAME = { allowance: '용돈기입장', pilsa: '필사달력' };
+  const APP_NAME = { allowance: '용돈기입장', pilsa: '필사달력', reading: '독서나무' };
 
   const F = window.Family = {
     // 가족 전체 (저장된 정보 + 아직 저장 안 된 기본 식구)
@@ -191,7 +191,7 @@
   const S_ROLE = 'sync.role';   // 이 기기를 쓰는 사람의 id (아빠·엄마는 관리자). 예전 'parent'도 관리자
   const S_META = 'sync.meta';   // 항목별 { t: 마지막 수정 시각, dirty: 아직 못 보냄 }
   const S_LAST = 'sync.last';
-  const syncable = k => k === KIDS_KEY || k.startsWith('allowance.') || k.startsWith('pilsa.');
+  const syncable = k => k === KIDS_KEY || k.startsWith('allowance.') || k.startsWith('pilsa.') || k.startsWith('reading.');
   const quietSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
   const quietDel = k => { try { localStorage.removeItem(k); } catch (e) {} };
   const readMeta = () => { try { return JSON.parse(safeGet(S_META)) || {}; } catch (e) { return {}; } };
@@ -359,7 +359,7 @@
   // 두 앱이 똑같이 씀. 아이 기기나 연결이 바뀌면 onChange()로 앱 화면을 다시 그리게 해요.
   F.mountSettings = (el, onChange) => {
     const esc = F.esc;
-    const family = APP === 'pilsa'; // 필사 달력은 온 가족, 용돈기입장은 아이들
+    const family = APP !== 'allowance'; // 필사 달력·독서나무는 온 가족, 용돈기입장은 아이들
     el.innerHTML = `
       <div class="card">
         <h2>📱 이 기기 설정 (구글 시트 연결)</h2>
@@ -367,7 +367,7 @@
       </div>
       <div class="card" data-set="kidCard">
         <h2>${family ? '👨‍👩‍👧‍👦 가족 정보' : '👧👦 아이 정보'} (부모님용)</h2>
-        <p class="muted" style="margin-top:0">이름, 동물 아이콘, 태어난 해, 색깔을 바꿀 수 있어요.${family ? ' 태어난 해에 맞춰 필사 문장 난이도가 정해져요.' : ''}</p>
+        <p class="muted" style="margin-top:0">이름, 동물 아이콘, 태어난 해, 색깔을 바꿀 수 있어요.${APP === 'pilsa' ? ' 태어난 해에 맞춰 필사 문장 난이도가 정해져요.' : ''}</p>
         <form data-set="kidForm">
           <div data-set="kids"></div>
           <button class="btn primary" type="submit" style="margin-top:6px">저장</button>

@@ -9,7 +9,7 @@
  *
  * 시트 구성 (자동 생성)
  * - 데이터 : 앱이 쓰는 원본 (직접 고치지 마세요)
- * - 요약 / 용돈 / 필사 : 부모님이 보기 쉬운 표 (기록이 들어올 때마다 새로 만들어짐)
+ * - 요약 / 용돈 / 필사 / 독서나무 / 가족 문장 / 지운 기록 : 부모님이 보기 쉬운 표 (기록이 들어올 때마다 새로 만들어짐)
  *
  * 이 파일에는 비밀 값이 없어요. 확인 코드는 스크립트 속성에만 저장돼요.
  */
@@ -17,7 +17,7 @@
 const DATA_SHEET = '데이터';
 const CHUNK = 45000;                 // 셀 하나에 5만 자까지 들어가서 나눠 저장
 const TZ = 'Asia/Seoul';
-const ALLOWED_KEY = /^(family\.kids|allowance\.[\w-]{1,20}|pilsa\.[\w-]{1,20})$/;
+const ALLOWED_KEY = /^(family\.kids|allowance\.[\w-]{1,20}|pilsa\.[\w-]{1,20}|reading\.[\w-]{1,20})$/;
 
 function doGet() {
   return out({ ok: true, app: 'family-apps' });
@@ -128,7 +128,9 @@ function buildViews() {
   const MODE = { paper: '공책', trace: '화면', type: '타자', book: '읽은 책' };
   const signOf = t => (t.type === 'in' || t.type === 'unsave') ? 1 : -1;
 
-  const summary = [['이름', '지갑', '저금통', '이번 달 받은 돈', '이번 달 쓴 돈', '필사 연속(일)', '이번 달 필사(일)', '전체 필사(일)', '마지막 갱신']];
+  const summary = [['이름', '지갑', '저금통', '이번 달 받은 돈', '이번 달 쓴 돈', '필사 연속(일)', '이번 달 필사(일)', '전체 필사(일)',
+    '다 읽은 책(권)', '이번 달 읽은 책(권)', '읽는 중(권)', '마지막 갱신']];
+  const reading = [['이름', '상태', '책', '지은이', '읽기 시작한 날', '다 읽은 날', '쪽수', '별점', '한 줄 느낌', '부모 확인']];
   const money = [['아이', '날짜', '구분', '분류', '금액', '메모']];
   const pilsa = [['이름', '날짜', '방법', '스티커', '문장', '출처', '느낀 점', '부모 확인']];
   const words = [['제안한 사람', '제안한 날', '문장', '출처']];
@@ -170,7 +172,19 @@ function buildViews() {
     let cur = done(today) ? today : prevDay(today), streak = 0;
     while (done(cur)) { streak++; cur = prevDay(cur); }
 
+    // 독서나무: 다 읽은 책(최근 것부터), 그다음 읽는 중인 책
+    const books = ((items['reading.' + k.id] || {}).books || []).slice()
+      .sort((x, y) => (x.status === 'done' ? 0 : 1) - (y.status === 'done' ? 0 : 1) || (y.end || y.start || '').localeCompare(x.end || x.start || ''));
+    books.forEach(b => {
+      const done = b.status === 'done';
+      reading.push([k.name, done ? '다 읽음' : '읽는 중', b.title || '', b.author || '', b.start || '', done ? b.end || '' : '',
+        done ? (b.pages || '') : (b.pages ? (b.page || 0) + ' / ' + b.pages : (b.page || '')), done && b.stars ? '★'.repeat(b.stars) : '',
+        b.note || '', b.parent ? '👍' : '']);
+    });
+    const doneBooks = books.filter(b => b.status === 'done');
+
     summary.push([k.name, wallet, piggy, mi, mo, streak, doneKeys.filter(d => d.indexOf(ym) === 0).length, doneKeys.length,
+      doneBooks.length, doneBooks.filter(b => (b.end || '').indexOf(ym) === 0).length, books.length - doneBooks.length,
       Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm')]);
   });
 
@@ -179,6 +193,7 @@ function buildViews() {
   writeView('필사', pilsa, 2);
   writeView('가족 문장', words, 3);
   writeView('지운 기록', trash, 4);
+  writeView('독서나무', reading, 3);
 }
 
 function prevDay(s) {
